@@ -1,0 +1,224 @@
+@echo off
+setlocal enabledelayedexpansion
+title Football Manager 2024 Real Names Fix Installer
+
+:: --- Database folder inside the FM24 installation ---
+set "REL=data\database\db\2430"
+set "FM_PATH="
+
+:: --- Name of fix files ---
+set "SRC1=%~dp0FM24 Fix by FMScout.lnc"
+set "SRC2=%~dp0FM24 Club Names by FMScout.lnc"
+
+:: --- lnc files to delete from lnc\all ---
+set FILES[1]=fake.lnc
+set FILES[2]=acc Inter unlic 24.lnc
+set FILES[3]=acmilan unlic 24.lnc
+set FILES[4]=inter unlic 24.lnc
+set FILES[5]=japanese names.lnc
+set FILES[6]=lic_dan_swe_fra.lnc
+set FILES[7]=licensing club name_fm24.lnc
+set FILES[8]=roma.lnc
+set FILES[9]=nleague.lnc
+set FILES[10]=FM27 Fix by FMScout.lnc
+set FILES[11]=FM27 Club Names by FMScout.lnc
+set NFILES=11
+
+:: --- Name of DBC files in dbc\permanent ---
+set DBC[1]=1_japan_removed_clubs.dbc
+set DBC[2]=brazil_kits.dbc
+set DBC[3]=forbidden names.dbc
+set DBC[4]=italy.dbc
+set DBC[5]=japan_fake.dbc
+set DBC[6]=j league non player.dbc
+set NDBC=6
+
+:: --- Name of DBC files in dbc\permanent\language (or dbc\permanent in older databases) ---
+set LANG[1]=Licensing2.dbc
+set LANG[2]=Licensing2_chn.dbc
+
+:: --- The two lnc files must be next to this .bat ---
+if not exist "%SRC1%" goto :nosource
+if not exist "%SRC2%" goto :nosource
+
+:: --- Check if FM24 is running ---
+tasklist /fi "imagename eq fm.exe" 2>nul | findstr /i "fm.exe" >nul
+if not errorlevel 1 (
+    echo.
+    echo [WARNING] Football Manager 2024 is currently running^^!
+    echo Please save your game and close Football Manager 2024 before continuing.
+    echo.
+    pause
+)
+
+echo Checking for Football Manager 2024 database folders...
+
+:: --- 1. Steam: every Steam library on every drive (libraryfolders.vdf) ---
+set "STEAM="
+for /f "tokens=2,*" %%a in ('reg query "HKCU\Software\Valve\Steam" /v SteamPath 2^>nul ^| find "SteamPath"') do set "STEAM=%%b"
+if not defined STEAM for /f "tokens=2,*" %%a in ('reg query "HKLM\SOFTWARE\WOW6432Node\Valve\Steam" /v InstallPath 2^>nul ^| find "InstallPath"') do set "STEAM=%%b"
+if defined STEAM (
+    set "STEAM=!STEAM:/=\!"
+    call :checksteam "!STEAM!"
+    if exist "!STEAM!\steamapps\libraryfolders.vdf" (
+        for /f "usebackq tokens=1,*" %%a in (`findstr /i "path" "!STEAM!\steamapps\libraryfolders.vdf"`) do (
+            if /i "%%~a"=="path" (
+                set "LIB=%%~b"
+                set "LIB=!LIB:\\=\!"
+                call :checksteam "!LIB!"
+            )
+        )
+    )
+)
+if defined FM_PATH ( echo Found Steam installation. & goto :found )
+
+:: --- 2. Epic Games: install locations from the Epic launcher manifests ---
+set "EPIC_MAN=%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests"
+if exist "%EPIC_MAN%" (
+    for %%f in ("%EPIC_MAN%\*.item") do (
+        for /f "usebackq delims=" %%l in (`findstr /i "InstallLocation" "%%~f"`) do (
+            set "LOC=%%l"
+            set "LOC=!LOC:*InstallLocation=!"
+            set "LOC=!LOC:~4,-2!"
+            set "LOC=!LOC:\\=\!"
+            call :checkdir "!LOC!"
+        )
+    )
+)
+if defined FM_PATH ( echo Found Epic Games installation. & goto :found )
+
+:: --- 3. Usual folders on every drive (Steam, Epic, Xbox GamePass/Console) ---
+for %%d in (C D E F G H I J K L M N O P Q R S T U V W X Y Z) do (
+    if not defined FM_PATH if exist "%%d:\" (
+        call :checksteam "%%d:\Program Files (x86)\Steam"
+        call :checksteam "%%d:\Program Files\Steam"
+        call :checksteam "%%d:\Steam"
+        call :checksteam "%%d:\SteamLibrary"
+        call :checksteam "%%d:\Games\Steam"
+        call :checksteam "%%d:\Games\SteamLibrary"
+        call :checkdir "%%d:\Program Files\Epic Games\FootballManager2024"
+        call :checkdir "%%d:\Program Files\Epic Games\Football Manager 2024"
+        call :checkdir "%%d:\Epic Games\FootballManager2024"
+        call :checkdir "%%d:\Epic Games\Football Manager 2024"
+        call :checkdir "%%d:\Games\Epic Games\FootballManager2024"
+        call :checkdir "%%d:\Games\Epic Games\Football Manager 2024"
+        call :checkdir "%%d:\XboxGames\Football Manager 2024\Content"
+        call :checkdir "%%d:\XboxGames\Football Manager 2024 Console\Content"
+    )
+)
+if defined FM_PATH ( echo Found installation. & goto :found )
+
+:: --- 4. Not found: ask for the folder ---
+echo Could not find Football Manager 2024 automatically.
+echo Paste the folder where Football Manager 2024 is installed and press Enter
+echo (for example D:\SteamLibrary\steamapps\common\Football Manager 2024):
+set "USERDIR="
+set /p "USERDIR="
+if defined USERDIR (
+    set "USERDIR=!USERDIR:"=!"
+    if "!USERDIR:~-1!"=="\" set "USERDIR=!USERDIR:~0,-1!"
+    call :checkdir "!USERDIR!"
+    if not defined FM_PATH if exist "!USERDIR!\dbc" if exist "!USERDIR!\lnc" set "FM_PATH=!USERDIR!"
+    if not defined FM_PATH if exist "!USERDIR!\2430\dbc" set "FM_PATH=!USERDIR!\2430"
+    if not defined FM_PATH if exist "!USERDIR!\2400\dbc" set "FM_PATH=!USERDIR!\2400"
+)
+if defined FM_PATH goto :found
+
+echo No valid FM24 database folder found.
+pause
+exit /b
+
+:found
+echo Using FM24 path: "%FM_PATH%"
+set "ERRORS=0"
+:: --- Fix every database folder: 2430 for new saves, 2400, 2300 etc. for saves imported from older FM versions ---
+if exist "%FM_PATH%\lnc" (
+    for %%v in ("%FM_PATH%\..") do set "DB_ROOT=%%~fv"
+) else (
+    set "DB_ROOT=%FM_PATH%"
+)
+for /d %%v in ("%DB_ROOT%\*") do if exist "%%~v\lnc" call :fixdb "%%~v"
+echo.
+if "%ERRORS%"=="0" (
+    echo =========================================================
+    echo All operations complete successfully^^!
+    echo NOTE: To see real Brazilian club names and real German/Japanese
+    echo national team players, you must start a NEW save.
+    echo For current saves, competition and club names are fixed immediately.
+    echo =========================================================
+) else (
+    echo =========================================================
+    echo %ERRORS% file^(s^) could not be changed.
+    echo Right-click auto-install.bat and choose "Run as administrator".
+    echo =========================================================
+)
+pause
+exit /b
+
+:: --- Apply the fix to one database folder ---
+:fixdb
+set "DB=%~1"
+echo.
+echo ===== Database %~nx1 =====
+for /L %%i in (1,1,%NFILES%) do call :remove "%DB%\lnc\all\!FILES[%%i]!"
+if not exist "%DB%\lnc\all" mkdir "%DB%\lnc\all"
+call :copyfix "%SRC1%" "%DB%\lnc\all"
+call :copyfix "%SRC2%" "%DB%\lnc\all"
+call :remove "%DB%\edt\permanent\fake.edt"
+call :remove "%DB%\dbc\germany.dbc"
+call :remove "%DB%\dbc\permanent\germany.dbc"
+for /L %%i in (1,1,%NDBC%) do call :remove "%DB%\dbc\permanent\!DBC[%%i]!"
+for /L %%i in (1,1,2) do (
+    call :remove "%DB%\dbc\permanent\language\!LANG[%%i]!"
+    call :remove "%DB%\dbc\permanent\!LANG[%%i]!"
+)
+exit /b
+
+:: --- Delete one file, if it is there ---
+:remove
+if not exist "%~1" exit /b
+:: the name goes through !NAME! because names like "inter (wom).lnc" break the ( ) blocks
+set "NAME=%~nx1"
+del "%~1" >nul 2>nul
+if exist "%~1" (
+    echo Could not delete: !NAME!
+    set /a ERRORS+=1
+) else (
+    echo Deleted: !NAME!
+)
+exit /b
+
+:: --- Copy one fix file ---
+:copyfix
+set "NAME=%~nx1"
+copy /y "%~1" "%~2" >nul 2>nul
+if errorlevel 1 (
+    echo Could not copy: !NAME!
+    set /a ERRORS+=1
+) else (
+    echo Copied: !NAME!
+)
+exit /b
+
+:: --- The fix files are missing: the .bat was run from inside the zip ---
+:nosource
+echo The files "FM24 Fix by FMScout.lnc" and "FM24 Club Names by FMScout.lnc"
+echo must be in the same folder as this .bat file.
+echo Extract the whole zip to a folder first, then run auto-install.bat from there.
+echo Nothing was changed.
+pause
+exit /b
+
+:: --- Check a Steam library folder for FM24 ---
+:checksteam
+call :checkdir "%~1\steamapps\common\Football Manager 2024"
+exit /b
+
+:: --- Check a game folder for the FM24 database ---
+:checkdir
+if defined FM_PATH exit /b
+if exist "%~1\data\database\db\2430\dbc" set "FM_PATH=%~1\data\database\db\2430"
+if not defined FM_PATH if exist "%~1\data\database\db\2400\dbc" set "FM_PATH=%~1\data\database\db\2400"
+if not defined FM_PATH if exist "%~1\data\database\db\dbc" set "FM_PATH=%~1\data\database\db"
+if not defined FM_PATH if exist "%~1\%REL%\dbc" set "FM_PATH=%~1\%REL%"
+exit /b

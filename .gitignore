@@ -1,0 +1,8 @@
+# FM27 files
+fm27-real-names-fix-v261106/
+
+# OS / Temporary files
+Thumbs.db
+.DS_Store
+*.tmp
+*.log
