@@ -68,6 +68,36 @@ for db in "${DBS[@]}"; do
     done
   done
 done
+
+# Skin Installation (Buildup24 v2)
+echo
+echo "===== Skin Installation ====="
+SKIN_NAME="Buildup24 v2.fmf"
+SKIN_URL="https://drive.usercontent.google.com/download?id=1yq95keqgnejXMPyGzVYZ9bYiWI3bxi6e&export=download"
+MAC_SKINS="$HOME/Library/Application Support/Sports Interactive/Football Manager 2024/skins"
+[ -d "$HOME/Documents/Sports Interactive/Football Manager 2024/skins" ] && MAC_SKINS="$HOME/Documents/Sports Interactive/Football Manager 2024/skins"
+
+mkdir -p "$MAC_SKINS" 2>/dev/null
+if [ -f "$RES/$SKIN_NAME" ]; then
+  cp "$RES/$SKIN_NAME" "$MAC_SKINS/" && echo "  installed skin $SKIN_NAME from local folder"
+elif [ -f "$MAC_SKINS/$SKIN_NAME" ] && [ "$(stat -f%z "$MAC_SKINS/$SKIN_NAME" 2>/dev/null || echo 0)" -gt 1000000 ]; then
+  echo "  skin $SKIN_NAME is already installed in $MAC_SKINS"
+else
+  echo "Downloading skin $SKIN_NAME..."
+  if curl -L --progress-bar -o "$MAC_SKINS/$SKIN_NAME" "$SKIN_URL"; then
+    if [ "$(stat -f%z "$MAC_SKINS/$SKIN_NAME" 2>/dev/null || echo 0)" -gt 1000000 ]; then
+      echo "  downloaded and installed skin $SKIN_NAME to $MAC_SKINS"
+    else
+      rm -f "$MAC_SKINS/$SKIN_NAME" 2>/dev/null
+      echo "  failed to download skin. You can download it manually:"
+      echo "  https://drive.google.com/file/d/1yq95keqgnejXMPyGzVYZ9bYiWI3bxi6e/view?usp=sharing"
+    fi
+  else
+    echo "  curl failed. You can download the skin manually:"
+    echo "  https://drive.google.com/file/d/1yq95keqgnejXMPyGzVYZ9bYiWI3bxi6e/view?usp=sharing"
+  fi
+fi
+
 echo
 if [ $errors -gt 0 ]; then
   echo "$errors file(s) could not be changed (Operation not permitted)."

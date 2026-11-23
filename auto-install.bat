@@ -138,12 +138,22 @@ if exist "%FM_PATH%\lnc" (
     set "DB_ROOT=%FM_PATH%"
 )
 for /d %%v in ("%DB_ROOT%\*") do if exist "%%~v\lnc" call :fixdb "%%~v"
+
+:: --- Auto-download & install skin ---
+call :installskin
+
 echo.
 if "%ERRORS%"=="0" (
     echo =========================================================
-    echo All operations complete successfully^^!
-    echo NOTE: To see real Brazilian club names and real German/Japanese
-    echo national team players, you must start a NEW save.
+    echo All operations completed successfully^^!
+    echo.
+    echo [SKIN] Buildup24 v2 is installed in your skins folder.
+    echo To activate in FM24:
+    echo   Preferences -^> Interface -^> Skin: choose "Buildup24 v2"
+    echo   -^> Reload Skin / Confirm.
+    echo.
+    echo [LICENSES] NOTE: To see real Brazilian club names and real
+    echo German/Japanese national team players, you must start a NEW save.
     echo For current saves, competition and club names are fixed immediately.
     echo =========================================================
 ) else (
@@ -198,6 +208,69 @@ if errorlevel 1 (
 ) else (
     echo Copied: !NAME!
 )
+exit /b
+
+:: --- Download and install skin ---
+:installskin
+echo.
+echo ===== Skin Installation =====
+set "SKIN_FILE=Buildup24 v2.fmf"
+set "SKIN_URL=https://drive.usercontent.google.com/download?id=1yq95keqgnejXMPyGzVYZ9bYiWI3bxi6e&export=download"
+set "DOCS="
+for /f "tokens=2,*" %%a in ('reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders" /v Personal 2^>nul ^| find "Personal"') do set "DOCS=%%b"
+if defined DOCS (
+    call set "DOCS=!DOCS!"
+)
+if not defined DOCS set "DOCS=%USERPROFILE%\Documents"
+if not exist "%DOCS%" if exist "%OneDrive%\Documents" set "DOCS=%OneDrive%\Documents"
+if not exist "%DOCS%" set "DOCS=%USERPROFILE%\Documents"
+
+set "SKINS_DIR=%DOCS%\Sports Interactive\Football Manager 2024\skins"
+if not exist "%SKINS_DIR%" mkdir "%SKINS_DIR%" 2>nul
+
+if exist "%~dp0%SKIN_FILE%" (
+    echo Found local "%SKIN_FILE%", copying to skins folder...
+    copy /y "%~dp0%SKIN_FILE%" "%SKINS_DIR%\" >nul 2>nul
+    if not errorlevel 1 (
+        echo Skin installed to: "%SKINS_DIR%\%SKIN_FILE%"
+    ) else (
+        echo Could not copy skin to "%SKINS_DIR%".
+    )
+    exit /b
+)
+
+if exist "%SKINS_DIR%\%SKIN_FILE%" (
+    for %%F in ("%SKINS_DIR%\%SKIN_FILE%") do set "SKIN_SIZE=%%~zF"
+    if !SKIN_SIZE! gtr 1000000 (
+        echo Skin "%SKIN_FILE%" is already installed in:
+        echo "%SKINS_DIR%"
+        exit /b
+    )
+)
+
+echo Downloading skin "%SKIN_FILE%"...
+where curl.exe >nul 2>nul
+if not errorlevel 1 (
+    curl.exe -L --progress-bar -o "%SKINS_DIR%\%SKIN_FILE%" "%SKIN_URL%"
+) else (
+    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; (New-Object System.Net.WebClient).DownloadFile('%SKIN_URL%', '%SKINS_DIR%\%SKIN_FILE%')"
+)
+
+if exist "%SKINS_DIR%\%SKIN_FILE%" (
+    for %%F in ("%SKINS_DIR%\%SKIN_FILE%") do set "SKIN_SIZE=%%~zF"
+    if !SKIN_SIZE! gtr 1000000 (
+        echo Skin successfully downloaded and installed to:
+        echo "%SKINS_DIR%\%SKIN_FILE%"
+        exit /b
+    ) else (
+        del "%SKINS_DIR%\%SKIN_FILE%" >nul 2>nul
+    )
+)
+
+echo [WARNING] Could not download skin automatically.
+echo You can download it manually from:
+echo https://drive.google.com/file/d/1yq95keqgnejXMPyGzVYZ9bYiWI3bxi6e/view?usp=sharing
+echo and place it into: "%SKINS_DIR%"
 exit /b
 
 :: --- The fix files are missing: the .bat was run from inside the zip ---
